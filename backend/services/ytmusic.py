@@ -1,0 +1,79 @@
+from ytmusicapi import YTMusic
+from typing import Optional
+import logging
+
+logger = logging.getLogger(__name__)
+
+_client: Optional[YTMusic] = None
+
+
+def get_client() -> YTMusic:
+    global _client
+    if _client is None:
+        _client = YTMusic()
+    return _client
+
+
+def search_songs(query: str, limit: int = 20) -> list[dict]:
+    try:
+        yt = get_client()
+        results = yt.search(query, filter="songs", limit=limit)
+        return [_normalize_track(r) for r in results if r.get("videoId")]
+    except Exception as e:
+        logger.error(f"YTMusic search error: {e}")
+        return []
+
+
+def get_home() -> list[dict]:
+    """Return home feed shelves for the app's home page."""
+    try:
+        yt = get_client()
+        home = yt.get_home(limit=3)
+        shelves = []
+        for shelf in home:
+            title = shelf.get("title", "")
+            contents = shelf.get("contents", [])
+            tracks = [_normalize_track(c) for c in contents if c.get("videoId")]
+            if tracks:
+                shelves.append({"title": title, "tracks": tracks})
+        return shelves
+    except Exception as e:
+        logger.error(f"YTMusic get_home error: {e}")
+        return []
+
+
+def _normalize_track(raw: dict, album_title: str = "", album_thumb: str = None) -> dict:
+    thumbnails = raw.get("thumbnails", [])
+    thumbnail = thumbnails[-1]["url"] if thumbnails else album_thumb
+
+    artists = raw.get("artists", [])
+    artist_name = (
+        ", ".join(a.get("name", "") for a in artists)
+        if artists
+        else raw.get("artist", {}).get("name", "Unknown")
+    )
+
+    album = raw.get("album", {})
+    album_name = album.get("name", album_title) if isinstance(album, dict) else album_title
+
+    duration = raw.get("duration_seconds") or raw.get("durationSeconds") or 0
+    if not duration:
+        dur_str = raw.get("duration", "0:00")
+        if dur_str:
+            parts = str(dur_str).split(":")
+            try:
+                if len(parts) == 2:
+                    duration = int(parts[0]) * 60 + int(parts[1])
+                elif len(parts) == 3:
+                    duration = int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])
+            except ValueError:
+                duration = 0
+
+    return {
+        "videoId": raw.get("videoId"),
+        "title": raw.get("title", "Unknown"),
+        "artist": artist_name,
+        "album": album_name or None,
+        "durationSeconds": duration,
+        "thumbnailUrl": thumbnail,
+    }
