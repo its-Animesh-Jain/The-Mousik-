@@ -5,6 +5,17 @@ import api from '../lib/api'
 let howl = null
 let playbackRequestId = 0
 
+// ---------------------------------------------------------------------------
+// Build the audio proxy URL.
+// HTML5 <audio> / Howler cannot attach Authorization headers, so the JWT is
+// passed as a ?token= query parameter to GET /stream/{videoId}/audio.
+// ---------------------------------------------------------------------------
+function buildAudioUrl(videoId) {
+  const base = import.meta.env.VITE_API_URL || ''
+  const token = localStorage.getItem('mousike_token') || ''
+  return `${base}/stream/${videoId}/audio?token=${encodeURIComponent(token)}`
+}
+
 const usePlayerStore = create((set, get) => ({
   // current track
   track: null,
@@ -21,7 +32,7 @@ const usePlayerStore = create((set, get) => ({
   liked: false,
   playbackError: null,
 
-  _tick: null, // interval id for progress updates
+  _tick: null,
 
   _startTick: () => {
     const { _tick } = get()
@@ -40,14 +51,13 @@ const usePlayerStore = create((set, get) => ({
     set({ _tick: null })
   },
 
-  // Play a single track (replaces queue)
   play: async (track) => {
     const requestId = ++playbackRequestId
     get()._stopTick()
     if (howl) {
-      const previousHowl = howl
+      const previous = howl
       howl = null
-      previousHowl.unload()
+      previous.unload()
     }
     set({
       loading: true,
@@ -58,71 +68,73 @@ const usePlayerStore = create((set, get) => ({
       duration: 0,
       playbackError: null,
     })
-    try {
-      const { data } = await api.get(`/stream/${track.videoId}`)
-      if (requestId !== playbackRequestId) return
-      const { url, ext } = data
 
-      const currentHowl = new Howl({
-        src: [url],
-        format: [ext],
-        html5: true,
-        volume: get().volume,
-        onplay: () => {
-          if (howl !== currentHowl) return
-          set({ playing: true, loading: false, duration: currentHowl.duration() || track.durationSeconds || 0 })
-          get()._startTick()
-        },
-        onpause: () => {
-          if (howl !== currentHowl) return
-          set({ playing: false })
-          get()._stopTick()
-        },
-        onend: () => {
-          if (howl !== currentHowl) return
-          get()._stopTick()
-          get().next()
-        },
-        onloaderror: () => {
-          if (howl !== currentHowl) return
-          get()._stopTick()
-          set({ loading: false, playing: false, playbackError: 'This track could not be loaded.' })
-        },
-        onplayerror: () => {
-          if (howl !== currentHowl) return
-          get()._stopTick()
-          set({ loading: false, playing: false, playbackError: 'Playback could not start. Try again.' })
-        },
-      })
+    // Build the proxy URL — no API round-trip needed before playback starts.
+    const audioUrl = buildAudioUrl(track.videoId)
 
-      howl = currentHowl
-      currentHowl.play()
-
-      // Check liked status
-      try {
-        const { data: likeData } = await api.get(`/library/liked/${track.videoId}/status`)
-        if (requestId === playbackRequestId) set({ liked: likeData.liked })
-      } catch (_) {}
-
-    } catch (err) {
-      console.error('Stream resolve error:', err)
-      if (requestId === playbackRequestId) {
+    const currentHowl = new Howl({
+      src: [audioUrl],
+      // Howler infers format from the URL extension; with a path like
+      // /audio?token=... it cannot, so we hint webm (CDN default).
+      // The proxy sets Content-Type correctly so the browser handles it.
+      format: ['webm', 'm4a'],
+      html5: true,
+      volume: get().volume,
+      onplay: () => {
+        if (howl !== currentHowl) return
         set({
+          playing: true,
           loading: false,
-          playing: false,
-          playbackError: 'Could not resolve this track. Please try again later.',
+          duration: currentHowl.duration() || track.durationSeconds || 0,
         })
-      }
+        get()._startTick()
+      },
+      onpause: () => {
+        if (howl !== currentHowl) return
+        set({ playing: false })
+        get()._stopTick()
+      },
+      onend: () => {
+        if (howl !== currentHowl) return
+        get()._stopTick()
+        get().next()
+      },
+      onloaderror: (_id, err) => {
+        if (howl !== currentHowl) return
+        get()._stopTick()
+        console.error('Howler load error:', err)
+        set({ loading: false, playing: false, playbackError: 'This track could not be loaded.' })
+      },
+      onplayerror: (_id, err) => {
+        if (howl !== currentHowl) return
+        get()._stopTick()
+        console.error('Howler play error:', err)
+        set({ loading: false, playing: false, playbackError: 'Playback could not start. Try again.' })
+      },
+    })
+
+    howl = currentHowl
+    if (requestId === playbackRequestId) {
+      currentHowl.play()
+    }
+
+    // Check liked status in background — don't block playback.
+    if (requestId === playbackRequestId) {
+      api.get(`/library/liked/${track.videoId}/status`)
+        .then(({ data }) => {
+          if (requestId === playbackRequestId) set({ liked: data.liked })
+        })
+        .catch(() => {})
     }
   },
 
   stop: () => {
     playbackRequestId += 1
     if (howl) {
-      const currentHowl = howl
+      const current = howl
       howl = null
-      currentHowl.stop()
-      currentHowl.unload()
+      current.stop()
+      current.unload()
     }
     get()._stopTick()
     set({
@@ -138,12 +150,10 @@ const usePlayerStore = create((set, get) => ({
     })
   },
 
-  // Add track to end of queue
   enqueue: (track) => {
     set((state) => ({ queue: [...state.queue, track] }))
   },
 
-  // Replace queue and start playing from index 0
   playQueue: async (tracks, startIndex = 0) => {
     set({ queue: tracks, queueIndex: startIndex })
     if (tracks.length > 0) {
@@ -161,7 +171,6 @@ const usePlayerStore = create((set, get) => ({
 
   prev: async () => {
     const { queue, queueIndex, currentTime } = get()
-    // If more than 3s in, restart; otherwise go to previous
     if (currentTime > 3) {
       howl?.seek(0)
       set({ currentTime: 0 })
