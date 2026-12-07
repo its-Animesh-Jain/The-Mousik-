@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import api from '../lib/api'
+import api, { getApiErrorMessage } from '../lib/api'
 import TrackCard from '../components/TrackCard'
 import usePlayerStore from '../store/playerStore'
 
@@ -9,27 +9,49 @@ export default function Playlist() {
   const navigate = useNavigate()
   const [playlist, setPlaylist] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
   const { playQueue } = usePlayerStore()
 
   useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    setPlaylist(null)
+    setError(null)
     api.get(`/library/playlists/${id}`)
-      .then(({ data }) => setPlaylist(data))
-      .catch(() => navigate('/library'))
-      .finally(() => setLoading(false))
+      .then(({ data }) => { if (!cancelled) setPlaylist(data) })
+      .catch((err) => {
+        if (!cancelled) setError(getApiErrorMessage(err, 'Could not load playlist.'))
+      })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
   }, [id])
 
   async function removeTrack(trackId) {
-    await api.delete(`/library/playlists/${id}/tracks/${trackId}`)
-    setPlaylist((prev) => ({
-      ...prev,
-      tracks: prev.tracks.filter((t) => t.id !== trackId),
-    }))
+    try {
+      await api.delete(`/library/playlists/${id}/tracks/${trackId}`)
+      setPlaylist((prev) => ({
+        ...prev,
+        tracks: prev.tracks.filter((t) => t.id !== trackId),
+      }))
+      setError(null)
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Could not remove track from playlist.'))
+    }
   }
 
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="w-6 h-6 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+      </div>
+    )
+  }
+
+  if (!playlist) {
+    return (
+      <div className="p-6 text-center">
+        <p className="text-red-400 mb-4" role="alert">{error || 'Playlist unavailable.'}</p>
+        <button onClick={() => navigate('/library')} className="btn-ghost">Back to library</button>
       </div>
     )
   }
@@ -54,6 +76,8 @@ export default function Playlist() {
           <p className="text-text-muted text-sm">{tracks.length} song{tracks.length !== 1 ? 's' : ''}</p>
         </div>
       </div>
+
+      {error && <p className="text-red-400 text-sm mb-4" role="alert">{error}</p>}
 
       {/* Play all */}
       {tracks.length > 0 && (

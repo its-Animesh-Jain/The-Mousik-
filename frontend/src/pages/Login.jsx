@@ -36,8 +36,10 @@ export default function Login() {
           )}
 
           <div>
-            <label className="block text-text-secondary text-sm mb-1.5">Email</label>
+            <label htmlFor="login-email" className="block text-text-secondary text-sm mb-1.5">Email</label>
             <input
+              id="login-email"
+              name="email"
               type="email"
               className="input-field"
               placeholder="you@example.com"
@@ -49,8 +51,10 @@ export default function Login() {
           </div>
 
           <div>
-            <label className="block text-text-secondary text-sm mb-1.5">Password</label>
+            <label htmlFor="login-password" className="block text-text-secondary text-sm mb-1.5">Password</label>
             <input
+              id="login-password"
+              name="password"
               type="password"
               className="input-field"
               placeholder="••••••••"

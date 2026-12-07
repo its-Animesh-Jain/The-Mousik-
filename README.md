@@ -3,7 +3,7 @@
 A personal music player web app — streams from YouTube Music, ad-free.
 
 ## Stack
-- **Backend**: Python + FastAPI, yt-dlp, ytmusicapi, SQLite
+- **Backend**: Python + FastAPI, SQLAlchemy async; SQLite for local development and PostgreSQL for production
 - **Frontend**: React + Vite + Tailwind CSS, Howler.js, Zustand
 
 ---
@@ -67,26 +67,11 @@ npm run dev
 
 ---
 
-## Deployment
+## Production preparation
 
-### Backend → Railway
+Production requires managed PostgreSQL, applying the checked-in Alembic migrations, and setting `APP_ENV=production`, `DATABASE_URL`, `SECRET_KEY`, `FRONTEND_URL`, and the frontend build-time `VITE_API_URL`. Production startup rejects SQLite and non-HTTPS frontend origins; Vite's production build rejects a missing or invalid backend URL.
 
-1. Push the `backend/` folder to a GitHub repo (or the whole monorepo)
-2. Create a new project on https://railway.app
-3. Connect your GitHub repo, set root directory to `backend/`
-4. Add environment variables in Railway dashboard:
-   - `SECRET_KEY` — a long random string
-   - `FRONTEND_URL` — your Vercel URL (e.g. `https://the-mousike.vercel.app`)
-5. Railway auto-detects the `Procfile` and deploys
-
-### Frontend → Vercel
-
-1. Push the `frontend/` folder to GitHub
-2. Import on https://vercel.com
-3. Set root directory to `frontend/`
-4. Add environment variable:
-   - `VITE_API_URL` — your Railway backend URL
-5. Deploy
+See [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) for provider configuration and release checks, and [docs/DATABASE_ADMIN_GUIDE.md](docs/DATABASE_ADMIN_GUIDE.md) for backups and the separately approved SQLite-to-PostgreSQL data migration plan. **The schema migration creates tables in a new PostgreSQL database; it does not copy or change the existing SQLite database.** No deployment or GitHub push has been performed.
 
 ---
 
@@ -96,7 +81,8 @@ npm run dev
 the-mousike/
 ├── backend/
 │   ├── main.py           FastAPI app entry point
-│   ├── database.py       SQLite async setup
+│   ├── database.py       Async SQLite/PostgreSQL connections
+│   ├── migrations/       Alembic production schema revisions
 │   ├── models/           SQLAlchemy models (User, Playlist, LikedSong)
 │   ├── routes/           API route handlers
 │   │   ├── auth.py       Register, login, /me

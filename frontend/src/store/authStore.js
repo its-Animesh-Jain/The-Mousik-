@@ -1,10 +1,20 @@
 import { create } from 'zustand'
-import api from '../lib/api'
+import api, { getApiErrorMessage } from '../lib/api'
 
-const stored = localStorage.getItem('mousike_user')
+function getStoredUser() {
+  const stored = localStorage.getItem('mousike_user')
+  if (!stored) return null
+  try {
+    return JSON.parse(stored)
+  } catch (_) {
+    localStorage.removeItem('mousike_user')
+    localStorage.removeItem('mousike_token')
+    return null
+  }
+}
 
 const useAuthStore = create((set) => ({
-  user: stored ? JSON.parse(stored) : null,
+  user: getStoredUser(),
   token: localStorage.getItem('mousike_token') || null,
   loading: false,
   error: null,
@@ -22,7 +32,7 @@ const useAuthStore = create((set) => ({
       set({ user: data.user, token: data.access_token, loading: false })
       return true
     } catch (err) {
-      set({ error: err.response?.data?.detail || 'Registration failed', loading: false })
+      set({ error: getApiErrorMessage(err, 'Registration failed'), loading: false })
       return false
     }
   },
@@ -42,7 +52,7 @@ const useAuthStore = create((set) => ({
       set({ user: data.user, token: data.access_token, loading: false })
       return true
     } catch (err) {
-      set({ error: err.response?.data?.detail || 'Login failed', loading: false })
+      set({ error: getApiErrorMessage(err, 'Login failed'), loading: false })
       return false
     }
   },

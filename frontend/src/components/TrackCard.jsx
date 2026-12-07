@@ -100,6 +100,7 @@ export default function TrackCard({ track, queue = [], index = 0, showQueue = tr
       <div className="relative">
         <button
           onClick={() => setMenuOpen(!menuOpen)}
+          aria-label={`More options for ${track.title}`}
           className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-text-primary transition-all p-1 rounded"
         >
           <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">

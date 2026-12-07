@@ -6,12 +6,13 @@ import useAuthStore from '../store/authStore'
 export default function Home() {
   const [shelves, setShelves] = useState([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
   const { user } = useAuthStore()
 
   useEffect(() => {
     api.get('/search/home')
       .then(({ data }) => setShelves(data.shelves || []))
-      .catch(() => setShelves([]))
+      .catch(() => { setShelves([]); setError(true) })
       .finally(() => setLoading(false))
   }, [])
 
@@ -32,7 +33,11 @@ export default function Home() {
         <p className="text-text-secondary text-sm">What would you like to listen to?</p>
       </div>
 
-      {shelves.length === 0 && (
+      {error && (
+        <p className="text-center py-16 text-text-muted">Recommendations are unavailable right now.</p>
+      )}
+
+      {!error && shelves.length === 0 && (
         <div className="text-center py-16 text-text-muted">
           <svg className="w-12 h-12 mx-auto mb-3 opacity-30" fill="currentColor" viewBox="0 0 24 24">
             <path d="M12 3v10.55A4 4 0 1014 17V7h4V3h-6z"/>

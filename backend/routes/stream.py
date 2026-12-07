@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException, Depends
+from starlette.concurrency import run_in_threadpool
 from routes.auth import get_current_user
 from models import User
 from services.ytdlp import resolve_stream_url
@@ -21,7 +22,7 @@ async def stream(video_id: str, _: User = Depends(get_current_user)):
     if not video_id or len(video_id) != 11:
         raise HTTPException(status_code=400, detail="Invalid video id")
 
-    result = resolve_stream_url(video_id)
+    result = await run_in_threadpool(resolve_stream_url, video_id)
     if not result:
         raise HTTPException(
             status_code=502,

@@ -3,6 +3,7 @@ from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from pydantic import BaseModel, EmailStr, field_validator
+from starlette.concurrency import run_in_threadpool
 from database import get_db
 from models import User
 from services.auth import hash_password, verify_password, create_access_token, decode_token
@@ -23,6 +24,8 @@ class RegisterRequest(BaseModel):
     def password_strength(cls, v: str) -> str:
         if len(v) < 8:
             raise ValueError("Password must be at least 8 characters")
+        if len(v.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 UTF-8 bytes")
         return v
 
     @field_validator("display_name")
@@ -73,9 +76,10 @@ async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="Email already registered")
 
+    hashed_password = await run_in_threadpool(hash_password, body.password)
     user = User(
         email=body.email,
-        hashed_password=hash_password(body.password),
+        hashed_password=hashed_password,
         display_name=body.display_name,
     )
     db.add(user)
@@ -97,7 +101,15 @@ async def login(
     result = await db.execute(select(User).where(User.email == form.username))
     user = result.scalar_one_or_none()
 
-    if not user or not verify_password(form.password, user.hashed_password):
+    password_is_valid = user is not None
+    if password_is_valid:
+        password_is_valid = await run_in_threadpool(
+            verify_password,
+            form.password,
+            user.hashed_password,
+        )
+
+    if not password_is_valid:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",

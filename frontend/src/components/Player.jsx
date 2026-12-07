@@ -10,7 +10,7 @@ function formatTime(secs) {
 
 export default function Player() {
   const {
-    track, playing, loading, currentTime, duration, volume, liked,
+    track, playing, loading, currentTime, duration, volume, liked, playbackError,
     togglePlay, seek, setVolume, next, prev, toggleLike,
   } = usePlayerStore()
 
@@ -19,9 +19,9 @@ export default function Player() {
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 bg-surface-raised border-t border-surface-border px-6 py-3 flex items-center gap-6 animate-slide-up">
+    <div className="fixed bottom-0 left-0 right-0 z-50 bg-surface-raised border-t border-surface-border px-3 sm:px-6 py-2 sm:py-3 flex items-center gap-3 sm:gap-6 animate-slide-up">
       {/* Track info */}
-      <div className="flex items-center gap-3 w-64 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-3 w-32 sm:w-64 min-w-0">
         {track.thumbnailUrl && (
           <img
             src={track.thumbnailUrl}
@@ -31,12 +31,16 @@ export default function Player() {
         )}
         <div className="min-w-0">
           <p className="text-text-primary text-sm font-medium truncate">{track.title}</p>
-          <p className="text-text-secondary text-xs truncate">{track.artist}</p>
+          {playbackError ? (
+            <p className="text-red-400 text-xs truncate" role="status">{playbackError}</p>
+          ) : (
+            <p className="text-text-secondary text-xs truncate">{track.artist}</p>
+          )}
         </div>
         {/* Like button */}
         <button
           onClick={toggleLike}
-          className={`ml-2 flex-shrink-0 transition-colors ${liked ? 'text-accent' : 'text-text-muted hover:text-text-secondary'}`}
+          className={`ml-1 sm:ml-2 flex-shrink-0 transition-colors ${liked ? 'text-accent' : 'text-text-muted hover:text-text-secondary'}`}
           title={liked ? 'Unlike' : 'Like'}
         >
           {liked ? (
@@ -52,10 +56,10 @@ export default function Player() {
       </div>
 
       {/* Controls */}
-      <div className="flex flex-col items-center gap-1 flex-1 max-w-xl">
-        <div className="flex items-center gap-6">
+      <div className="flex flex-col items-center gap-1 flex-1 min-w-0 max-w-xl">
+        <div className="flex items-center gap-4 sm:gap-6">
           {/* Prev */}
-          <button onClick={prev} className="text-text-secondary hover:text-text-primary transition-colors">
+          <button onClick={prev} aria-label="Previous track" className="text-text-secondary hover:text-text-primary transition-colors">
             <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
               <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/>
             </svg>
@@ -65,6 +69,7 @@ export default function Player() {
           <button
             onClick={togglePlay}
             disabled={loading}
+            aria-label={loading ? 'Loading track' : playing ? 'Pause' : 'Play'}
             className="w-10 h-10 rounded-full bg-accent hover:bg-accent-hover flex items-center justify-center transition-colors disabled:opacity-50"
           >
             {loading ? (
@@ -84,7 +89,7 @@ export default function Player() {
           </button>
 
           {/* Next */}
-          <button onClick={next} className="text-text-secondary hover:text-text-primary transition-colors">
+          <button onClick={next} aria-label="Next track" className="text-text-secondary hover:text-text-primary transition-colors">
             <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
               <path d="M6 18l8.5-6L6 6v12zm2.5-6 5.5 3.9V8.1L8.5 12zM16 6h2v12h-2z"/>
             </svg>
@@ -114,11 +119,14 @@ export default function Player() {
       </div>
 
       {/* Volume */}
-      <div className="flex items-center gap-2 w-32">
+      <div className="hidden sm:flex items-center gap-2 w-32">
         <svg className="w-4 h-4 text-text-secondary flex-shrink-0" fill="currentColor" viewBox="0 0 24 24">
           <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/>
         </svg>
         <input
+          id="player-volume"
+          name="volume"
+          aria-label="Volume"
           type="range"
           min="0"
           max="1"

@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import api from '../lib/api'
+import api, { getApiErrorMessage } from '../lib/api'
 
 export default function Library() {
   const [playlists, setPlaylists] = useState([])
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
+  const [error, setError] = useState(null)
 
   useEffect(() => { fetchPlaylists() }, [])
 
@@ -14,7 +15,9 @@ export default function Library() {
     try {
       const { data } = await api.get('/library/playlists')
       setPlaylists(data.playlists)
-    } catch (_) {}
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Could not load playlists.'))
+    }
     finally { setLoading(false) }
   }
 
@@ -26,13 +29,21 @@ export default function Library() {
       setPlaylists((prev) => [data, ...prev])
       setNewName('')
       setCreating(false)
-    } catch (_) {}
+      setError(null)
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Could not create playlist.'))
+    }
   }
 
   async function deletePlaylist(id) {
     if (!confirm('Delete this playlist?')) return
-    await api.delete(`/library/playlists/${id}`)
-    setPlaylists((prev) => prev.filter((p) => p.id !== id))
+    try {
+      await api.delete(`/library/playlists/${id}`)
+      setPlaylists((prev) => prev.filter((p) => p.id !== id))
+      setError(null)
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Could not delete playlist.'))
+    }
   }
 
   if (loading) {
@@ -58,9 +69,14 @@ export default function Library() {
         </button>
       </div>
 
+      {error && <p className="text-red-400 text-sm mb-4" role="alert">{error}</p>}
+
       {creating && (
         <form onSubmit={createPlaylist} className="flex gap-3 mb-6 animate-fade-in">
+          <label htmlFor="playlist-name" className="sr-only">Playlist name</label>
           <input
+            id="playlist-name"
+            name="name"
             type="text"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}

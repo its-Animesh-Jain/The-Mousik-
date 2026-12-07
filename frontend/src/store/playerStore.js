@@ -3,6 +3,7 @@ import { Howl } from 'howler'
 import api from '../lib/api'
 
 let howl = null
+let playbackRequestId = 0
 
 const usePlayerStore = create((set, get) => ({
   // current track
@@ -18,6 +19,7 @@ const usePlayerStore = create((set, get) => ({
   volume: 0.8,
   // liked status of current track
   liked: false,
+  playbackError: null,
 
   _tick: null, // interval id for progress updates
 
@@ -40,50 +42,100 @@ const usePlayerStore = create((set, get) => ({
 
   // Play a single track (replaces queue)
   play: async (track) => {
-    set({ loading: true, track, liked: false })
+    const requestId = ++playbackRequestId
+    get()._stopTick()
+    if (howl) {
+      const previousHowl = howl
+      howl = null
+      previousHowl.unload()
+    }
+    set({
+      loading: true,
+      track,
+      liked: false,
+      playing: false,
+      currentTime: 0,
+      duration: 0,
+      playbackError: null,
+    })
     try {
       const { data } = await api.get(`/stream/${track.videoId}`)
+      if (requestId !== playbackRequestId) return
       const { url, ext } = data
 
-      if (howl) {
-        howl.unload()
-        howl = null
-      }
-
-      howl = new Howl({
+      const currentHowl = new Howl({
         src: [url],
         format: [ext],
         html5: true,
         volume: get().volume,
         onplay: () => {
-          set({ playing: true, loading: false, duration: howl.duration() || track.durationSeconds || 0 })
+          if (howl !== currentHowl) return
+          set({ playing: true, loading: false, duration: currentHowl.duration() || track.durationSeconds || 0 })
           get()._startTick()
         },
         onpause: () => {
+          if (howl !== currentHowl) return
           set({ playing: false })
           get()._stopTick()
         },
         onend: () => {
+          if (howl !== currentHowl) return
           get()._stopTick()
           get().next()
         },
         onloaderror: () => {
-          set({ loading: false, playing: false })
+          if (howl !== currentHowl) return
+          get()._stopTick()
+          set({ loading: false, playing: false, playbackError: 'This track could not be loaded.' })
+        },
+        onplayerror: () => {
+          if (howl !== currentHowl) return
+          get()._stopTick()
+          set({ loading: false, playing: false, playbackError: 'Playback could not start. Try again.' })
         },
       })
 
-      howl.play()
+      howl = currentHowl
+      currentHowl.play()
 
       // Check liked status
       try {
         const { data: likeData } = await api.get(`/library/liked/${track.videoId}/status`)
-        set({ liked: likeData.liked })
+        if (requestId === playbackRequestId) set({ liked: likeData.liked })
       } catch (_) {}
 
     } catch (err) {
       console.error('Stream resolve error:', err)
-      set({ loading: false })
+      if (requestId === playbackRequestId) {
+        set({
+          loading: false,
+          playing: false,
+          playbackError: 'Could not resolve this track. Please try again later.',
+        })
+      }
     }
+  },
+
+  stop: () => {
+    playbackRequestId += 1
+    if (howl) {
+      const currentHowl = howl
+      howl = null
+      currentHowl.stop()
+      currentHowl.unload()
+    }
+    get()._stopTick()
+    set({
+      track: null,
+      queue: [],
+      queueIndex: 0,
+      playing: false,
+      loading: false,
+      currentTime: 0,
+      duration: 0,
+      liked: false,
+      playbackError: null,
+    })
   },
 
   // Add track to end of queue
@@ -122,7 +174,11 @@ const usePlayerStore = create((set, get) => ({
   },
 
   togglePlay: () => {
-    if (!howl) return
+    if (!howl) {
+      const { track } = get()
+      if (track) get().play(track)
+      return
+    }
     if (howl.playing()) {
       howl.pause()
     } else {

@@ -4,6 +4,11 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+
+class MusicServiceError(Exception):
+    pass
+
+
 _client: Optional[YTMusic] = None
 
 
@@ -20,8 +25,8 @@ def search_songs(query: str, limit: int = 20) -> list[dict]:
         results = yt.search(query, filter="songs", limit=limit)
         return [_normalize_track(r) for r in results if r.get("videoId")]
     except Exception as e:
-        logger.error(f"YTMusic search error: {e}")
-        return []
+        logger.error(f"YTMusic search error: {e}", exc_info=True)
+        raise MusicServiceError("YouTube Music search failed") from e
 
 
 def get_home() -> list[dict]:
@@ -38,8 +43,8 @@ def get_home() -> list[dict]:
                 shelves.append({"title": title, "tracks": tracks})
         return shelves
     except Exception as e:
-        logger.error(f"YTMusic get_home error: {e}")
-        return []
+        logger.error(f"YTMusic get_home error: {e}", exc_info=True)
+        raise MusicServiceError("YouTube Music recommendations failed") from e
 
 
 def _normalize_track(raw: dict, album_title: str = "", album_thumb: str = None) -> dict:

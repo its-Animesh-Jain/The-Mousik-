@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from typing import Optional
 from database import get_db
 from models import User, Playlist, PlaylistTrack, LikedSong
@@ -24,6 +24,14 @@ class TrackIn(BaseModel):
 class PlaylistCreate(BaseModel):
     name: str
     description: Optional[str] = None
+
+    @field_validator("name")
+    @classmethod
+    def name_not_empty(cls, value: str) -> str:
+        name = value.strip()
+        if not name:
+            raise ValueError("Playlist name cannot be empty")
+        return name
 
 
 # ── liked songs ───────────────────────────────────────────────────────────────

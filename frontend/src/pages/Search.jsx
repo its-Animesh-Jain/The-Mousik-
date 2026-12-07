@@ -37,11 +37,14 @@ export default function Search() {
     <div className="p-6 animate-fade-in">
       {/* Search bar */}
       <div className="relative mb-6">
+        <label htmlFor="music-search" className="sr-only">Search songs, artists, and albums</label>
         <svg className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
         </svg>
         <input
-          type="text"
+          id="music-search"
+          name="query"
+          type="search"
           value={query}
           onChange={handleChange}
           placeholder="Search songs, artists, albums…"
