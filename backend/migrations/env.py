@@ -41,10 +41,14 @@ def run_migrations(connection) -> None:
 
 async def run_async_migrations() -> None:
     configuration = config.get_section(config.config_ini_section, {})
+    connect_args = (
+        {"ssl": "require"} if database_url.startswith("postgresql") else {}
+    )
     connectable = async_engine_from_config(
         configuration,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=connect_args,
     )
 
     async with connectable.connect() as connection:

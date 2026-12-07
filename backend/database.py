@@ -13,7 +13,8 @@ DATABASE_URL = normalize_database_url(
     os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./mousike.db")
 )
 
-engine = create_async_engine(DATABASE_URL, echo=False)
+_connect_args = {"ssl": "require"} if DATABASE_URL.startswith("postgresql") else {}
+engine = create_async_engine(DATABASE_URL, echo=False, connect_args=_connect_args)
 AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 
