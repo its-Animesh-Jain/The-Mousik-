@@ -23,3 +23,5 @@ frontend/.env
 .DS_Store
 *.pyc
 *.log
+.neon
+node_modules/
