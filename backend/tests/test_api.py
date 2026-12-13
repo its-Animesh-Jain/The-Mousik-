@@ -312,7 +312,11 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         with patch("routes.stream.resolve_stream_url", return_value=stream_data) as resolve_stream:
             response = await self.client.get("/stream/abcdefghijk", headers=headers)
             self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.json(), stream_data)
+            self.assertEqual(response.json(), {
+                "ext": stream_data["ext"],
+                "duration": stream_data["duration"],
+            })
+            self.assertNotIn("url", response.json())
             resolve_stream.assert_called_once_with("abcdefghijk")
 
         with patch("routes.stream.resolve_stream_url", return_value=None):
@@ -320,6 +324,54 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
                 "/stream/abcdefghijk",
                 headers=headers,
             )).status_code, 502)
+
+    async def test_audio_proxy_preserves_range_and_returns_single_content_type(self):
+        account = (await self.register()).json()
+
+        class FakeUpstreamResponse:
+            status_code = 206
+            headers = {
+                "content-type": "audio/webm",
+                "content-length": "6",
+                "content-range": "bytes 0-5/100",
+                "accept-ranges": "bytes",
+            }
+
+            async def aiter_bytes(self, chunk_size):
+                yield b"audio!"
+
+            async def aclose(self):
+                return None
+
+        upstream = FakeUpstreamResponse()
+        mock_client = AsyncMock()
+        mock_client.build_request = Mock(return_value=object())
+        mock_client.send.return_value = upstream
+        mock_client.aclose = AsyncMock()
+
+        with (
+            patch("routes.stream.resolve_stream_url", return_value={
+                "url": "https://cdn.example.test/audio",
+                "ext": "webm",
+                "duration": 180,
+            }),
+            patch("routes.stream.httpx.AsyncClient", return_value=mock_client),
+            patch("database.AsyncSessionLocal", self.session_factory),
+        ):
+            response = await self.client.get(
+                "/stream/abcdefghijk/audio",
+                params={"token": account["access_token"]},
+                headers={"Range": "bytes=0-5"},
+            )
+
+        self.assertEqual(response.status_code, 206)
+        self.assertEqual(response.headers.get("content-type"), "audio/webm")
+        self.assertEqual(response.headers.get("content-range"), "bytes 0-5/100")
+        self.assertEqual(response.content, b"audio!")
+        self.assertEqual(
+            mock_client.build_request.call_args.kwargs["headers"]["Range"],
+            "bytes=0-5",
+        )
 
     async def test_lyrics_endpoint_authentication_and_service_responses(self):
         self.assertEqual((await self.client.get(

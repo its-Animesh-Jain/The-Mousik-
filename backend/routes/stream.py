@@ -177,11 +177,13 @@ async def stream_audio(
         logger.error("CDN returned %s for %s", upstream.status_code, video_id)
         raise HTTPException(status_code=502, detail="Stream CDN returned an error")
 
-    # Build the response headers forwarded to the browser.
-    response_headers: dict[str, str] = {"Content-Type": mime}
+    # Forward range metadata. StreamingResponse sets Content-Type from media_type;
+    # forwarding the upstream Content-Type too would create a duplicate header.
+    response_headers: dict[str, str] = {}
     for key, value in upstream.headers.items():
-        if key.lower() in _FORWARD_HEADERS:
-            response_headers[key.lower()] = value
+        normalized_key = key.lower()
+        if normalized_key in _FORWARD_HEADERS and normalized_key != "content-type":
+            response_headers[normalized_key] = value
 
     status_code = 206 if upstream.status_code == 206 else 200
 
